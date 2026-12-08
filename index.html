@@ -1335,7 +1335,7 @@ function flight(dt){if(G.mkey==='show'&&MI.finale)return;const k=G.keys;let p=0,
   if(k.KeyW||k.ArrowUp)p+=1;if(k.KeyS||k.ArrowDown)p-=1;if(k.KeyA||k.ArrowLeft)r-=1;if(k.KeyD||k.ArrowRight)r+=1;
   const dz=v=>Math.abs(v)<.14?0:Math.sign(v)*(Math.abs(v)-.14)/.86,sx=dz(stick.x),sy=dz(stick.y);
   p+=-Math.sign(sy)*Math.pow(Math.abs(sy),1.5);r+=Math.sign(sx)*Math.pow(Math.abs(sx),1.4);
-  if(touchUI&&G.easy&&G.mkey!=='school'&&performance.now()-(G.thrT||0)>6000)PL.thr=lerp(PL.thr,.78,1-Math.exp(-dt*.8));
+  if(touchUI&&G.easy&&G.mkey!=='school'&&!(G.mkey==='show'&&MI.exStage>=0)&&performance.now()-(G.thrT||0)>6000)PL.thr=lerp(PL.thr,.78,1-Math.exp(-dt*.8));
   p=clamp(p,-1,1);r=clamp(r,-1,1);if(G.invert)p=-p;
   if(k.KeyE||k.Equal||k.NumpadAdd||k.ShiftLeft)PL.thr=Math.min(1,PL.thr+.45*dt);if(k.KeyQ||k.Minus||k.NumpadSubtract)PL.thr=Math.max(.2,PL.thr-.45*dt);
   G.inp.pitch=lerp(G.inp.pitch,p,1-Math.exp(-dt*8));G.inp.roll=lerp(G.inp.roll,r,1-Math.exp(-dt*8));
@@ -1363,10 +1363,10 @@ function mobAssist(dt){if(!(touchUI&&G.easy&&G.mobAssist!==false))return null;co
   G.idleR=Math.abs(G.inp.roll)<.05?(G.idleR||0)+dt:0;if(G.idleR<.8)return null;
   let t=null;try{t=targetPoint();}catch(e){}if(!t)return null;const f=fwdOf(PL.q);let e=Math.atan2(t.x-PL.pos.x,-(t.z-PL.pos.z))-Math.atan2(f.x,-f.z);while(e>Math.PI)e-=2*Math.PI;while(e<-Math.PI)e+=2*Math.PI;
   return clamp(e*1.1,-.45,.45);}
-function easyFly(dt){const as=mobAssist(dt);const tb=as!==null?as:G.inp.roll*.85;
+function easyFly(dt){const fa=formAssist(dt),as=fa!==null?null:mobAssist(dt);const tb=fa!==null?clamp(fa+G.inp.roll*.6,-.9,.9):as!==null?as:G.inp.roll*.85;
   EZ.pit=clamp(EZ.pit+G.inp.pitch*.32*dt,-1.15,.42);EZ.bank+=(G.mkey==='show'&&(MI.roll||MI.sync&&!MI.sync.done))?G.inp.roll*3.2*dt:clamp((tb-EZ.bank)*3,-1.6,1.6)*dt;EZ.yaw-=Math.sin(EZ.bank)*.7*dt;
   eul.set(EZ.pit,EZ.yaw,-EZ.bank,'YXZ');PL.q.setFromEuler(eul);
-  PL.v=lerp(PL.v,clamp(100+PL.thr*28-EZ.pit*70,70,200),1-Math.exp(-dt*.9));PL.pos.addScaledVector(fwdOf(PL.q),PL.v*dt);}
+  PL.v=lerp(PL.v,fa!==null?clamp(MI.exVT-EZ.pit*25,75,170):clamp(100+PL.thr*28-EZ.pit*70,70,200),1-Math.exp(-dt*(fa!==null?1.8:.9)));PL.pos.addScaledVector(fwdOf(PL.q),PL.v*dt);}
 function crash(){if(G.mode!=='play')return;if(G.mkey==='school'&&schoolTouch())return;explosion(PL.pos.clone(),2.2,true);sfx('boom');PL.mesh.visible=false;endMission('crash');}
 
 function spinProps(dt,list){list.forEach(m=>{if(!m)return;m.userData.prop.rotation.z+=dt*55;});}
@@ -1611,44 +1611,55 @@ function itemResult(r,off){const K=KINDS[r.kind];r.m.visible=false;MI.ring++;upd
    the real flight controller; team aircraft only follow the instructor's reference path.
    Not a reconstruction of official maneuver distances/speeds. */
 const EXTRA_SHOW=[
- {key:'diamond',title:'다이아몬드 대형',sub:'편대의 슬롯(다이아몬드 뒤쪽 자리)을 지켜요',alt:380,dur:16,need:8},
- {key:'arrow',title:'빅애로우 저공 통과',sub:'화살 대형으로 관중석 앞을 낮게 지나가요',alt:200,dur:16,need:8},
- {key:'helix',title:'더블 헬릭스',sub:'솔로기와 서로 감아 도는 나선을 따라가요',alt:420,dur:18,need:8}];
-// 공통 비행 경로: 비행장(관중석)을 크게 도는 원 궤도. 실제로 따라갈 수 있는 완만한 선회.
-const EX_R=1250,EX_V=110;
-function exPath(t,alt){const E=MI.exBase,ang=E.a0+E.dir*EX_V*t/EX_R;
-  const p=V(Math.cos(ang)*EX_R,alt,Math.sin(ang)*EX_R),tg=V(-Math.sin(ang)*E.dir,0,Math.cos(ang)*E.dir);return{p,tg};}
-function beginExtraManeuvers(){const a0=Math.atan2(PL.pos.z,PL.pos.x),f=fwdOf(PL.q);
-  const tgL=V(-Math.sin(a0),0,Math.cos(a0)),dir=(f.x*tgL.x+f.z*tgL.z)>=0?1:-1;
-  MI.exBase={a0,dir};MI.exT0=0;MI.exStage=0;MI.exClock=0;MI.lastD=null;PL.view=0;G.keys={};
+ {key:'diamond',title:'다이아몬드 대형',sub:'편대 뒤쪽 자리(초록 고리)를 지켜요',alt:380,dur:18,need:6},
+ {key:'arrow',title:'빅애로우 저공 통과',sub:'화살 대형으로 관중석 앞을 낮게 지나가요',alt:200,dur:18,need:6},
+ {key:'helix',title:'더블 헬릭스',sub:'곧게 날며 자리를 지키면 솔로기 2대가 내 주위를 감아 돌아요',alt:420,dur:18,need:6}];
+// 경로: 단계마다 내 비행기에서 시작하는 완만한 원(반지름 1.25km, 비행장 쪽으로 선회)
+const EX_R=1250,EX_V=110,EX_LEAD=60;
+function exSetPath(){const P=PL.pos,f=fwdOf(PL.q);f.y=0;if(f.lengthSq()<1e-4)f.set(0,0,-1);f.normalize();
+  const rt=V(-f.z,0,f.x),side=Math.sign(rt.x*(-P.x)+rt.z*(-P.z))||1,C=V(P.x+rt.x*side*EX_R,0,P.z+rt.z*side*EX_R),
+    a0=Math.atan2(P.z-C.z,P.x-C.x),dir=Math.sign(-Math.sin(a0)*f.x+Math.cos(a0)*f.z)||1;
+  MI.exPathD={C,a0,dir,side};}
+function exPath(s,alt){const E=MI.exPathD,a=E.a0+E.dir*s/EX_R,x=E.C.x+Math.cos(a)*EX_R,z=E.C.z+Math.sin(a)*EX_R;
+  return{p:V(x,Math.max(alt,WD.hf(x,z)+90),z),tg:V(-Math.sin(a)*E.dir,0,Math.cos(a)*E.dir)};}
+function beginExtraManeuvers(){MI.exStage=0;MI.exClock=0;MI.lastD=null;PL.view=0;G.keys={};
   radio('편대장','이제 특수비행이다. 편대 속 내 자리를 지켜라. 초록 고리가 내 자리다.',5);enterExtraStage();}
 function enterExtraStage(){const st=EXTRA_SHOW[MI.exStage];
-  if(!st){MI.exStage=-1;if(MI.exGuide)MI.exGuide.visible=false;MI.pre=1.4;radio('편대장','특수비행 끝! 관중석 앞에서 레인 폴과 태극으로 마무리한다.',5);return;}
-  MI.exTime=0;MI.exScore=0;MI.exTry=(MI.exTry||0);MI.exStart=MI.exClock;MI.exDur=st.dur;
-  MI.trails.forEach(({tr})=>{});[PL.mesh,...wing].forEach(m=>{m.visible=true;m.userData.out=0;});
+  if(!st){MI.exStage=-1;MI.exSlot=null;if(MI.exGuide)MI.exGuide.visible=false;MI.pre=1.4;radio('편대장','특수비행 끝! 관중석 앞에서 레인 폴과 태극으로 마무리한다.',5);return;}
+  exSetPath();MI.exAlt0=PL.pos.y;MI.exTime=0;MI.exScore=0;MI.exTry=(MI.exTry||0);MI.exStart=MI.exClock;MI.exDur=st.dur;
+  [PL.mesh,...wing].forEach(m=>{m.visible=true;m.userData.out=0;});
   if(!MI.exGuide){MI.exGuide=new T.Mesh(new T.TorusGeometry(16,1.8,9,40),new T.MeshBasicMaterial({color:0x7dff9b,transparent:true,opacity:.9,depthTest:false}));MI.exGuide.renderOrder=99;world.add(MI.exGuide);}
   MI.exGuide.visible=true;radio('편대장',st.title+'! '+st.sub,5);toast(st.title,st.sub,2600);}
-function extraPose(m,p,tangent,bank=0){m.visible=true;m.position.copy(p);const dir=tangent.clone().normalize();const up=V(Math.sin(bank),Math.cos(bank),0);if(Math.abs(dir.dot(up))>.97)up.set(0,0,1);
-  const mat=new T.Matrix4().lookAt(p,p.clone().add(dir),up);m.quaternion.setFromRotationMatrix(mat);}
+function extraPose(m,p,tangent,up){m.visible=true;m.position.copy(p);const dir=tangent.clone().normalize(),u=(up||V(0,1,0)).clone();if(Math.abs(dir.dot(u.clone().normalize()))>.97)u.set(0,0,1);
+  const mat=new T.Matrix4().lookAt(p,p.clone().add(dir),u);m.quaternion.setFromRotationMatrix(mat);}
 function exFrame(tg){const f=tg.clone().normalize(),r=f.clone().cross(V(0,1,0)).normalize();return{f,r,u:V(0,1,0)};}
+// 편대 유지 보조 (쉬운 조종): 속도와 원 궤도 선회를 자동으로 맞춤. 높이는 학생이 조종.
+function formAssist(dt){if(!(G.easy&&G.mkey==='show'&&MI.exStage>=0&&MI.exSlot&&MI.exF))return null;
+  const ff=MI.exPathD.side*Math.asin(Math.min(.9,(EX_V/EX_R)/.7)),t=MI.exSlot.clone().addScaledVector(MI.exF.f,150),f=fwdOf(PL.q);
+  let e=Math.atan2(t.x-PL.pos.x,-(t.z-PL.pos.z))-Math.atan2(f.x,-f.z);while(e>Math.PI)e-=2*Math.PI;while(e<-Math.PI)e+=2*Math.PI;
+  if(touchUI&&Math.abs(G.inp.pitch)<.05)EZ.pit+=clamp(-EZ.pit,-.18*dt,.18*dt);
+  return ff+clamp(e*1.2,-.35,.35)*.8;}
 function updateExtraManeuvers(dt){const st=EXTRA_SHOW[MI.exStage];if(!st||G.mode!=='play')return;
-  MI.exClock+=dt;MI.exTime+=dt;const T0=MI.exClock;
-  const altK=Math.min(1,MI.exTime/4),prevAlt=MI.exStage>0?EXTRA_SHOW[MI.exStage-1].alt:PL.pos.y,alt=lerp(prevAlt,st.alt,altK*altK*(3-2*altK));
-  const P=exPath(T0+1.0,alt),F=exFrame(P.tg);let slot=P.p.clone();
-  if(st.key==='helix'){const w=.55*MI.exTime;slot.addScaledVector(F.r,Math.cos(w)*38).addScaledVector(F.u,Math.sin(w)*30);}
-  const dist=PL.pos.distanceTo(slot),tol=G.easy?90:55,good=dist<tol;if(good)MI.exScore+=dt;
+  MI.exClock+=dt;MI.exTime+=dt;
+  const join=MI.exTime<3,altK=Math.min(1,MI.exTime/6),alt=lerp(MI.exAlt0,st.alt,altK*altK*(3-2*altK));
+  const base=exPath(EX_LEAD+EX_V*MI.exTime,alt),F=exFrame(base.tg),slot=base.p.clone();
+  MI.exSlot=slot;MI.exF=F;
+  const dist=PL.pos.distanceTo(slot),dy=slot.y-PL.pos.y,hd=Math.hypot(slot.x-PL.pos.x,slot.z-PL.pos.z),good=!join&&hd<(G.easy?130:80)&&Math.abs(dy)<(G.easy?45:30);if(good)MI.exScore+=dt*(dist<40?1.5:1);
+  const along=PL.pos.clone().sub(slot).dot(F.f);MI.exVT=EX_V-clamp(along*.4,-35,35);
   MI.exGuide.position.copy(slot);MI.exGuide.lookAt(slot.clone().add(F.f));MI.exGuide.material.color.set(good?0x7dff9b:0xffc66e);
   // 편대 기체 배치 (플레이어 자리 = 초록 고리)
-  const base=exPath(T0+1.0,alt);
   const offs=st.key==='diamond'?[[0,0,-34],[-24,0,-17],[24,0,-17],[-48,0,0],[48,0,0],[0,-3,30],[0,6,-60]]
     :st.key==='arrow'?[[24,0,-20],[48,0,-40],[-24,0,0],[-48,0,20],[72,0,-60],[-72,0,40],[0,8,-90]]:null;
-  wing.forEach((m,i)=>{let p,tg=base.tg;
-    if(offs){const o=offs[i]||[0,30,60];p=base.p.clone().addScaledVector(F.r,o[0]).addScaledVector(F.u,o[1]).addScaledVector(F.f,-o[2]);if(st.key==='helix')p.y+=0;}
-    else if(i===0){const w=.55*MI.exTime+Math.PI;p=base.p.clone().addScaledVector(F.r,Math.cos(w)*38).addScaledVector(F.u,Math.sin(w)*30);}
-    else{const o=[[-60,30,60],[60,30,60],[-90,40,110],[90,40,110],[0,50,140],[-120,45,160]][i-1]||[0,60,200];p=base.p.clone().addScaledVector(F.r,o[0]).addScaledVector(F.u,o[1]).addScaledVector(F.f,-o[2]);}
-    p.y=Math.max(p.y,WD.hf(p.x,p.z)+40);extraPose(m,p,tg);});
-  const pct=Math.min(1,MI.exScore/st.need),along=PL.pos.clone().sub(slot).dot(F.f),spd=along>25?` · 너무 앞 → 추력▼ ${touchUI?'':'(Q)'}`:along<-60?` · 뒤처짐 → 추력▲ ${touchUI?'':'(E)'}`:'';
-  setTask(st.title,`<b style="color:${good?'#7dff9b':'#ffc66e'}">${good?'좋아요! 자리 유지 중':'초록 고리 쪽으로'}</b>${spd} · 유지 ${MI.exScore.toFixed(1)} / ${st.need}초 · 거리 ${Math.round(dist)}m`,pct,good?'#7dff9b':'#ffc66e');
+  const hw=1.6*MI.exTime,HR=28;
+  wing.forEach((m,i)=>{let p,tg=base.tg,up=null;
+    if(offs){const o=offs[i]||[0,30,60];p=base.p.clone().addScaledVector(F.r,o[0]).addScaledVector(F.u,o[1]).addScaledVector(F.f,-o[2]);}
+    else if(i<2){const w=hw+i*Math.PI,c=Math.cos(w),sn=Math.sin(w);p=base.p.clone().addScaledVector(F.r,c*HR).addScaledVector(F.u,sn*HR).addScaledVector(F.f,-6);
+      tg=F.f.clone().multiplyScalar(EX_V).addScaledVector(F.r,-sn*HR*1.6).addScaledVector(F.u,c*HR*1.6);up=base.p.clone().sub(p).normalize();}
+    else{const o=[[-60,30,60],[60,30,60],[-90,40,110],[90,40,110],[0,50,140]][i-2]||[0,60,200];p=base.p.clone().addScaledVector(F.r,o[0]).addScaledVector(F.u,o[1]).addScaledVector(F.f,-o[2]);}
+    p.y=Math.max(p.y,WD.hf(p.x,p.z)+40);extraPose(m,p,tg,up);});
+  const pct=Math.min(1,MI.exScore/st.need),vh=Math.abs(dy)>20?(dy>0?` · <b>위로</b> ${Math.round(dy)}m`:` · <b>아래로</b> ${Math.round(-dy)}m`):'';
+  const spd=G.easy?' · 속도 자동':(along>25?` · 너무 앞 → 추력▼ ${touchUI?'':'(Q)'}`:along<-60?` · 뒤처짐 → 추력▲ ${touchUI?'':'(E)'}`:'');
+  setTask(st.title,`<b style="color:${good?'#7dff9b':'#ffc66e'}">${join?'편대 합류 중':good?'좋아요! 자리 유지 중':'초록 고리 쪽으로'}</b>${vh}${spd} · 유지 ${Math.min(st.need,MI.exScore).toFixed(1)} / ${st.need}초 · 거리 ${Math.round(dist)}m`,pct,good?'#7dff9b':'#ffc66e');
   if(MI.exScore>=st.need){MI.tricks[st.key]=true;cheer(3,st.title+' 성공!','편대 자리를 끝까지 지켰어요');MI.exStage++;MI.exTry=0;enterExtraStage();return;}
   if(MI.exTime>=MI.exDur){MI.exTry=(MI.exTry||0)+1;
     if(MI.exTry>=2){toast(st.title+' 통과','다음 기술로 넘어가요',2000);cheer(1,st.title,'자리를 조금 더 지켜 보세요');MI.exStage++;MI.exTry=0;enterExtraStage();}
@@ -2034,7 +2045,7 @@ const HINTS={temple:['사찰 지붕이 보이는 위치로 접근하세요. 해�
 let hintLevel=0;
 function navPlace(){const n=$('navGuide'),m=$('mtask');if(!n||!m)return;if(matchMedia('(max-height:520px) and (orientation:landscape)').matches){n.style.top='';return;}if(m.classList.contains('on')&&m.offsetHeight){n.style.top=(m.offsetTop+m.offsetHeight+8)+'px';}else n.style.top='';}
 function targetPoint(){if(!WD||!PL.mesh)return null;const k=G.mkey;if(k==='school'){const g=schoolGuidePoint();return g&&g[0];}if(k==='bridge')return V(0,DECK+35,0);if(k==='temple'){if(MI.phase==='approach'&&WD.temple)return WD.temple.clone().add(V(0,180,0));const t=WD.targets.find(x=>x.alive);return t&&t.pos;}if(k==='hill'){const t=WD.targets[MI.cur]||WD.targets.find(x=>x.alive);return t&&t.pos;}if(k==='show'&&MI.exStage>=0&&MI.exGuide)return MI.exGuide.position.clone();if(k==='show'){const r=WD.rings&&WD.rings[Math.min(MI.ring,WD.rings.length-1)];return r&&r.c;}return null;}
-function navUpdate(){navPlace();const el=$('navGuide'),t=targetPoint();if(!el||!t||!G.student){if(el)el.textContent='';return;}const d=t.clone().sub(PL.pos),forward=fwdOf(PL.q),right=rightOf(PL.q);const angle=Math.atan2(d.dot(right),d.dot(forward))*180/Math.PI;const a=Math.abs(angle),dir=a<12?'⬆':angle>0?(a<65?'↗':'➡'):(a<65?'↖':'⬅');const agl=Math.round(PL.pos.y-groundY(PL.pos.x,PL.pos.z));el.textContent=agl<190?'⚠ 위험 고도 '+agl+'m · 기수를 올리세요':dir+' 목표 '+Math.round(d.length())+'m · 지면 위 '+agl+'m';}
+function navUpdate(){navPlace();const el=$('navGuide'),t=targetPoint();if(!el||!t||!G.student){if(el)el.textContent='';return;}const d=t.clone().sub(PL.pos),forward=fwdOf(PL.q),right=rightOf(PL.q);const angle=Math.atan2(d.dot(right),d.dot(forward))*180/Math.PI;const a=Math.abs(angle),dir=a<12?'⬆':angle>0?(a<65?'↗':'➡'):(a<65?'↖':'⬅');const agl=Math.round(PL.pos.y-groundY(PL.pos.x,PL.pos.z)),low=G.mkey==='show'&&MI.exStage>=0?60:190;el.textContent=agl<low?'⚠ 위험 고도 '+agl+'m · 기수를 올리세요':dir+' 목표 '+Math.round(d.length())+'m · 지면 위 '+agl+'m';}
 $('hintBtn').onclick=()=>{if(G.mode!=='play')return;const arr=HINTS[G.mkey]||[];toast('💡 단계별 힌트 '+(hintLevel+1)+'/3',arr[hintLevel],5500);hintLevel=(hintLevel+1)%3;};
 function studentCheckpoint(dt){
   if(!G.student||G.mode!=='play'||!PL.mesh)return;
@@ -2043,6 +2054,7 @@ function studentCheckpoint(dt){
     if(agl>260&&PL.hp>40&&PL.v>85&&(!G.checkpoint||G.t-(G.checkpoint.time||0)>5))G.checkpoint={pos:PL.pos.clone(),q:PL.q.clone(),v:PL.v,time:G.t,missionPhase:G.mkey==='bridge'?MI.act:G.mkey==='temple'?MI.phase:G.mkey==='hill'?MI.cur:MI.ring};}
   const hint=$('studentHint');if(hint){const agl=PL.pos.y-groundY(PL.pos.x,PL.pos.z);
     if(G.mkey==='school'){hint.textContent=MI.ground?(MI.landing?'착륙 · 감속 중':'활주로 · 이륙 준비'):MI.phase===5?'활주로 정렬 · 천천히 하강':agl<120?'땅이 가까워요 · 기수 올림':SC_STEPS[MI.phase][1];return;}
+    if(G.mkey==='show'&&MI.exStage>=0){hint.textContent=agl<60?'땅이 가까워요 · 기수 올림':G.easy?'초록 고리 높이 맞추기 · 좌우·속도 자동':'초록 고리 자리 유지';return;}
     hint.textContent=agl<170?'⚠️ 땅이 가까워요! 기수를 올리세요':G.mkey==='show'?'🟡 다음 고리를 따라가세요':G.mkey==='bridge'?'🎯 철교를 향해 이동하고 조준하세요':G.mkey==='temple'?'🛡️ 해인사는 지키고 적 은신처를 찾으세요':'📻 무전을 듣고 흰 연기를 찾으세요';}
 }
 function endMission(r){if(G.mode!=='play')return;if(G.mkey==='school'){schoolRecover(r);return;}
@@ -2552,7 +2564,7 @@ show:()=>{const R0=WD.rings[0],gy=hShow(300,60);return[
   init:C=>{C.a=cActor('jet');C.b=cActor('jet');},
   step:(C,t,dt,k)=>{const pa=cv3(-1900,300,-300+1000*k),pb=cv3(-1855,300,700-1000*k);cPose(C.a,pa,pa.clone().add(cv3(0,0,10)));cPose(C.b,pb,pb.clone().add(cv3(0,0,-10)));cTrail(pa.clone().add(cv3(0,0,-7)));cTrail(pb.clone().add(cv3(0,0,7)));},
   cam:()=>({pos:cv3(-1700,330,200),look:cv3(-1880,300,200)})},
- {d:5,cap:'직접 조종 · 다이아몬드 편대',sub:'방향과 고도를 직접 조종하여 편대 위치를 유지해요',
+ {d:5,cap:'다이아몬드 편대',sub:'좌우와 속도는 자동 · 초록 고리 높이에 맞춰 자리를 지켜요',
   init:C=>{C.j=[cActor('jet'),cActor('jet'),cActor('jet')];},
   step:(C,t,dt,k)=>{C.j.forEach((m,i)=>{const p=cv3((i-1)*24,300+Math.sin(t)*3,400-800*k+(i===1?25:0));cPose(m,p,p.clone().add(cv3(0,0,-20)));});},
   cam:()=>({pos:cv3(130,320,240),look:cv3(0,300,50)})},
